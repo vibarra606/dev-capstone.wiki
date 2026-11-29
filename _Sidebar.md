@@ -3,5 +3,5 @@
 * [[Architecture]]
 * [[Setup & Runbook|Setup]]
 * [[Sprint Notes]]
-* [[Undefended Attack Narrative: ClickFix Simulation]]
+* [[Undefended Attack Narrative - ClickFix Simulation]]
 * [[Final Report]]
