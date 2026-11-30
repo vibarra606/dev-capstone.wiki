@@ -15,34 +15,16 @@
 ## Sprint Breakdown
 
 ### Sprint 1 — Project Setup & Proposal (Milestone 1)
-* **Goal:** Finalize project proposal and establish collaboration tooling.
-* **Completed:**
-  * Capstone proposal approved.
-  * GitHub repository (`vibarra606/dev-capstone`), Projects board, and Wiki initialized.
-  * Instructors (`gdparra-edu` and `cyberknowledge`) added to the repository.
+* Capstone proposal approved; GitHub repository (`vibarra606/dev-capstone`), Projects board, and Wiki initialized; instructors (`gdparra-edu`, `cyberknowledge`) added.
 
 ### Sprint 2 — Lab Environment & Undefended Baseline (Milestone 2)
-* **Goal:** Build the isolated Docker lab and demonstrate the undefended ClickFix attack.
-* **Completed:**
-  * Built `docker-compose.yml` with `isolated_lab_net`, `attack-box`, `business-box` (non-root `employee` user), and `defense-box` (`wazuh/wazuh-manager:4.9.0`).
-  * Verified container-to-container connectivity (`business-container` to `attack-box:5000`).
-  * Executed the undefended ClickFix "Critical Update" lure and verified `LURE_VIEWED` and `PAYLOAD_EXECUTED` logs in `/shared-logs/attack.log`.
-  * Published the **Undefended Attack Narrative** and **Docker Setup Evidence** on the Wiki.
+* Built initial Docker Compose lab (`isolated_lab_net`, `attack-box`, `business-box`, `defense-box`), verified connectivity, executed the undefended ClickFix "Critical Update" lure, and published the **Undefended Attack Narrative** and **Docker Setup Evidence** on the Wiki.
 
 ### Sprint 3 — Attack Refinement (Milestone 3)
-* **Goal:** Expand and document the containerized attack workflow and phishing/lure components.
-* **Status:** 1 of 15 issues closed (14 open).
-* **Notes:** Attack container Dockerfile and core ClickFix lure are live in `attack-environment/`; remaining open issues are being reconciled with Milestone 2 deliverables.
+* Attack container Dockerfile and core ClickFix lure live in `attack-environment/`; remaining open issues reconciled with Milestone 2 deliverables.
 
 ### Sprint 4 — Defense Implementation & Verification (Milestone 4)
-* **Goal:** Implement and verify defensive controls against the simulated attack.
-* **Status:** 10 of 16 issues closed (6 open).
-* **Progress:**
-  * Email authentication controls (SPF, DKIM, DMARC) and endpoint/SIEM defense tasks tracked.
-  * Remaining work focuses on finalizing custom Wazuh detection rules (`defense-environment/wazuh-rules.xml`) and verifying alerts against the simulated ClickFix attack.
+* Added `dns-box` (BIND9 SPF/DKIM/DMARC), `mailbox-box` (DKIM-signed SMTP), `log-forwarder` sidecar (`forward.sh`), Wazuh UDP `514` syslog ingestion, custom Rule `100100` (`wazuh-rules.xml`), and the `demo.ps1` PowerShell controller.
 
 ### Sprint 5 — Documentation & Final Presentation (Milestone 5)
-* **Goal:** Complete the GitHub Wiki final report and capstone presentation.
-* **Completed:**
-  * All 6 milestone issues closed.
-  * Wiki structure, navigation (`_Sidebar`), Architecture, Setup & Runbook, and Final Report assembled for grading.
+* Completed all 6 milestone issues; finalized Wiki structure, `_Sidebar`, Architecture, Setup & Runbook, and Final Report.
