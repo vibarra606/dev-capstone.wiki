@@ -1,38 +1,61 @@
 # Final Report: dev-capstone (CIS 3353)
 
 ## Executive Summary
-The **dev-capstone** project is a containerized **Build, Attack, Defend** cybersecurity simulation developed for CIS 3353. The lab models a **ClickFix** social engineering attack inside an isolated Docker environment (`isolated_lab_net`), demonstrates how the attack succeeds against an undefended, least-privilege workstation (`business-container`), and evaluates defensive monitoring and detection controls using **Wazuh** (`defense-container`).
+The **dev-capstone** project is a containerized **Build, Attack, Defend** cybersecurity simulation for **Sanitation Company (`sanitationcompany.local`)**. Built on an isolated 6-container Docker environment (`isolated_lab_net`), the lab demonstrates a **ClickFix** social engineering attack against an undefended workstation and validates layered defenses using **SPF/DKIM/DMARC**, **least-privilege enforcement**, and **Wazuh SIEM** detection.
 
 ---
 
 ## 1. Environment & Architecture Summary
-The lab is orchestrated via Docker Compose with three isolated services:
-* **`attack-box` (`attack-container`):** Python 3.11 Flask server (`80:5000`) hosting the deceptive ClickFix *"Critical Update Required"* lure (`/`) and callback endpoint (`/executed`), writing timestamped telemetry to `/shared-logs/attack.log`.
-* **`business-box` (`business-container`):** Alpine Linux victim container operating under a non-root standard user (`employee`) to demonstrate least-privilege limitations.
-* **`defense-box` (`defense-container`):** Wazuh Manager `4.9.0` (`1514:1514`) configured to mount custom detection rules from `./defense-environment/wazuh-rules.xml`.
+The lab runs six containers on `isolated_lab_net`: `attack-container` (Flask ClickFix lure), `business-container` (Alpine Linux, non-root `employee`), `dns-container` (BIND9 authoritative DNS), `mailbox-container` (Python `aiosmtpd` + DKIM signing), `log-forwarder-container` (read-only syslog forwarder), and `defense-container` (Wazuh Manager `4.9.0`).
 
-For full diagrams, trust boundaries, and rebuild instructions, see:
-* **[[Architecture]]**
-* **[[Setup & Runbook|Setup]]**
-* **[[Docker Setup Evidence]]**
+For full diagrams, trust boundaries, and rebuild instructions, see **[[Architecture]]**, **[[Setup & Runbook|Setup]]**, and **[[Docker Setup Evidence]]**.
 
 ---
 
 ## 2. Undefended Attack Baseline (Milestone 2)
-In the undefended baseline (`wazuh-rules.xml` empty and no egress restrictions), the simulated ClickFix attack succeeded end-to-end:
-1. **Lure Delivery:** Navigating to `http://localhost` rendered `lure.html`, logging `LURE_VIEWED` and displaying a fake *"Critical Update Required"* modal after a 3-second loading screen.
+In the undefended baseline (`wazuh-rules.xml` empty and no email authentication), the simulated ClickFix attack succeeded end-to-end:
+1. **Lure Delivery:** Navigating to `http://localhost` logged `LURE_VIEWED` and displayed a fake *"Critical Update Required"* modal after a 3-second loading screen.
 2. **Clipboard Hijacking:** Clicking **Update Now** silently copied `curl http://attack-box:5000/executed` to the clipboard and prompted the user to paste and run it.
-3. **Execution & Impact:** Running the command as the non-root `employee` user reached `attack-box:5000/executed`, returned `"ruh ro raggy"`, and recorded `PAYLOAD_EXECUTED` in `/shared-logs/attack.log`.
+3. **Execution & Impact:** Running the command as the non-root `employee` user reached `attack-box:5000/executed`, returned `"ruh ro raggy"`, and recorded `PAYLOAD_EXECUTED` in `/shared-logs/attack.log` with zero SIEM alerts.
 
-For the full walkthrough and screenshots, see **[Undefended Attack Narrative: ClickFix Simulation](https://github.com/vibarra606/dev-capstone/wiki/Undefended-Attack-Narrative---ClickFix-Simulation)**.
+See **[Undefended Attack Narrative: ClickFix Simulation](https://github.com/vibarra606/dev-capstone/wiki/Undefended-Attack-Narrative---ClickFix-Simulation)** for the full walkthrough and screenshots.
 
 ---
 
 ## 3. Defense Implementation & Verification (Milestone 4)
-* **[TODO — Wazuh Custom Rules]:** Document the custom detection rules added to `defense-environment/wazuh-rules.xml` (Rule IDs, log patterns matched for `LURE_VIEWED` and `PAYLOAD_EXECUTED`, and alert severity levels).
-* **[TODO — Log Ingestion]:** Document any `docker-compose.yml` updates (e.g., mounting `shared-logs` to `defense-container`) or Wazuh agent/localfile configuration used to ingest `/shared-logs/attack.log`.
-* **[TODO — Additional Controls]:** Summarize any supporting controls implemented (e.g., SPF/DKIM/DMARC records, Windows Defender ASR rules, or egress/execution restrictions).
-* **[TODO — Defended Test Evidence]:** Embed screenshots of Wazuh alerts firing or the attack being blocked when re-running the ClickFix simulation.
+
+### 3.1 Email Authentication (SPF, DKIM, & DMARC)
+Deployed an authoritative BIND9 DNS server (`dns-container`) for `sanitationcompany.local` and verified live TXT records alongside DKIM-signed mail delivery in `mailbox-container`:
+* **SPF (`sanitationcompany.local`):** `v=spf1 ip4:172.20.0.0/16 -all`
+* **DMARC (`_dmarc.sanitationcompany.local`):** `v=DMARC1; p=quarantine; rua=mailto:dmarc-reports@sanitationcompany.local`
+* **DKIM (`mail._domainkey.sanitationcompany.local`):** RSA public key verified against outgoing mail signed with `DKIM-Signature: v=1; a=rsa-sha256; s=mail; d=sanitationcompany.local`
+
+![DMARC DNS Proof](https://raw.githubusercontent.com/vibarra606/dev-capstone/main/docs/dns-spf-dmarc-proof.png)
+*Figure 1: Live `dig` query against `dns-container` confirming the DMARC TXT record for `sanitationcompany.local`.*
+
+![DKIM Before and After Proof](https://raw.githubusercontent.com/vibarra606/dev-capstone/main/docs/dkim-before-after-proof.png)
+*Figure 2: DKIM DNS record verification and `/mailbox-data/inbox.eml` comparison showing an unsigned test email vs. a DKIM-signed email (`rsa-sha256`).*
+
+### 3.2 Least-Privilege Enforcement (`business-container`)
+Verified that `business-container` operates strictly under the non-root `employee` account (`uid=1000(employee) gid=1000(employee)`):
+* **Blocked Action:** Attempting to write to `/root/issue98-blocked-test.txt` fails with `Permission denied`.
+* **Allowed Action:** Normal file creation inside `/home/employee/issue98-allowed-test.txt` succeeds.
+
+![Blocked Root Action](https://raw.githubusercontent.com/vibarra606/dev-capstone/main/docs/blocked-action.png)
+*Figure 3: Verification of `employee` identity (`uid=1000`) and blocked write attempt to `/root`.*
+
+![Allowed User Action](https://raw.githubusercontent.com/vibarra606/dev-capstone/main/docs/allowed-action.png)
+*Figure 4: Verification that normal user operations remain functional inside `/home/employee`.*
+
+### 3.3 Automated Defense Verification (`demo.ps1`)
+Ran the **Sanitation Company Demonstration Controller** (`demo.ps1`) to validate SPF, DKIM, DMARC, and non-root `business-box` execution in a single automated check.
+
+![Demonstration Controller Defense Check](https://raw.githubusercontent.com/vibarra606/dev-capstone/main/docs/demo-defense-check.png)
+*Figure 5: Live output from `demo.ps1` verifying SPF, DKIM, DMARC records and non-root `employee` execution.*
+
+### 3.4 Wazuh SIEM Detection & Log Forwarding (`log-forwarder` & `defense-container`)
+* **Log Forwarding (`forward.sh`):** A lightweight `debian:bookworm-slim` sidecar container monitors `/shared-logs/attack.log` (mounted read-only) using `tail -n 0 -F` and forwards each new line via `logger -n wazuh.manager -P 514 -d -t attack-container`.
+* **Wazuh Ingestion & Alerting:** `wazuh_manager.conf` listens on **UDP port `514`** (`172.18.0.0/16`), and custom **Rule ID `100100` (Level 10)** in `defense-environment/wazuh-rules.xml` (`local,clickfix,`) alerts immediately when `PAYLOAD_EXECUTED` is detected.
 
 ---
 
@@ -40,14 +63,14 @@ For the full walkthrough and screenshots, see **[Undefended Attack Narrative: Cl
 
 | Metric / Stage | Undefended Baseline (Milestone 2) | Defended Environment (Milestone 4) |
 | :--- | :--- | :--- |
-| **Lure Delivery (`LURE_VIEWED`)** | Succeeds; logged only on attacker server | `[TODO: e.g., Alert triggered in Wazuh / Blocked]` |
-| **Payload Execution (`curl` callback)** | Succeeds as non-root `employee` user | `[TODO: e.g., Blocked by egress/ASR / Alerted]` |
-| **SIEM Visibility (Wazuh)** | No custom rules; zero alerts generated | `[TODO: Custom rule IDs firing in Wazuh]` |
-| **Time to Detect** | Undetected | `[TODO: Real-time / X seconds]` |
+| **Email Spoofing / Phishing Delivery** | No domain authentication records | **SPF (`-all`), DKIM (RSA), and DMARC (`p=quarantine`)** live on `sanitationcompany.local` |
+| **Workstation Privileges** | Non-root `employee` user (still allows `curl`) | Verified non-root (`uid=1000`), `/root` and `/etc/shadow` blocked |
+| **SIEM Visibility (Wazuh)** | `wazuh-rules.xml` empty; zero alerts generated | **Rule `100100` (Level 10)** fires via UDP `514` syslog on `PAYLOAD_EXECUTED` |
+| **Evidence & Reproducibility** | Manual terminal checks | Automated live verification & timestamped evidence export via `demo.ps1` |
 
 ---
 
-## 5. Lessons Learned & Future Improvements
-* **Least Privilege Is Not Enough:** Restricting `business-container` to a non-root `employee` account did not stop the ClickFix callback because built-in utilities like `curl` do not require administrative privileges.
-* **User-Initiated Execution Bypasses Perimeter Filters:** Because ClickFix tricks the user into manually running commands instead of downloading an executable, traditional browser download protections do not trigger.
-* **[TODO — Defense Takeaways]:** Add final reflections on how effectively Wazuh and your team's Milestone 4 controls detected or mitigated the attack, plus any improvements you would make with more time.
+## 5. Lessons Learned & Security Limitations
+* **How Least Privilege Helps Contain a ClickFix Compromise:** Running `business-container` as the non-root `employee` user (`uid=1000`) prevents a compromised session from modifying protected system directories (`/root`, `/etc/shadow`), containing the blast radius of an attack.
+* **What Least Privilege Does NOT Protect Against:** Least privilege cannot stop a user from falling for a social engineering lure or prevent malicious actions that only require standard user permissions (such as running `curl` or modifying files inside `/home/employee`).
+* **Defense-in-Depth Is Required:** Combining email authentication (SPF/DKIM/DMARC), least-privilege user accounts, and real-time SIEM detection (Wazuh Rule `100100`) provides layered visibility and containment where any single control alone would fall short.
